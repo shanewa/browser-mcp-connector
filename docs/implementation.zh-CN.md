@@ -60,7 +60,9 @@ browser-mcp-connector/
 ├─ server/
 │  ├─ src/index.mjs     MCP Server：注册工具、stdio 传输
 │  ├─ src/bridge.mjs    WebSocket 桥：primary / relay 两种角色
-│  └─ test/smoke.mjs    端到端冒烟测试
+│  ├─ src/cli.mjs       命令行入口，复用同一个桥接
+│  ├─ test/smoke.mjs    端到端冒烟测试
+│  └─ test/cli.mjs      CLI 测试
 ├─ scripts/gen-icons.mjs  生成占位 PNG 图标（零依赖）
 └─ .cursor/mcp.json       Cursor 的 MCP 配置
 ```
@@ -254,7 +256,9 @@ manifest 里用 `"world": "MAIN"` 的 content script（Chrome 111+）在页面�
 - 扩展返回的错误能传播到 MCP 结果；
 - primary 退出后，relay 接管端口，新的扩展连接可继续使用。
 
-测试用端口 18765，避免占用正在使用的 8765。
+`server/test/cli.mjs` 覆盖 CLI 独占端口、无扩展时报错、通过已有桥接转发三种情况。
+
+测试用端口 18765–18768，避免占用正在使用的 8765。
 
 扩展侧目前只做了语法检查，需要在 Edge 中手动验证：
 
