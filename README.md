@@ -1,35 +1,39 @@
 # Browser MCP Connector
 
-把 Edge 当前标签页的内容以 MCP 工具的形式暴露给 Cursor。
+**English** | [简体中文](README.zh-CN.md)
+
+Expose the content of your current Microsoft Edge tab to Cursor as MCP tools: page text, DOM, selected elements, console logs, network requests and screenshots.
 
 ```
-Cursor ──stdio(MCP)──> Node 桥接服务 ──WebSocket(127.0.0.1:8765)──> Edge 扩展 (MV3) ──> 当前网页
+Cursor ──stdio (MCP)──> Node bridge ──WebSocket (127.0.0.1:8765)──> Edge extension (MV3) ──> current page
 ```
 
-MV3 扩展无法直接运行 stdio MCP Server，所以由 Cursor 拉起本地 Node 进程（MCP stdio），
-该进程同时在 `ws://127.0.0.1:8765` 监听，Edge 扩展的 background 主动连过来，按需抓取当前标签页。
+An MV3 extension cannot run a stdio MCP server by itself. So Cursor launches a local Node process (the MCP server over stdio), and that process also listens on `ws://127.0.0.1:8765`. The Edge extension's background worker connects to it and fetches the current tab on demand.
 
-## 目录
+> **Requires the local bridge server.** The extension only works while the Node server is running. Cursor starts it automatically when the MCP server is enabled. The server only listens on `127.0.0.1` and is not reachable from other machines.
 
-- `extension/` — Edge / Chromium MV3 扩展（无需构建，直接加载）
-- `server/` — MCP stdio 服务 + WebSocket 桥接（Node ≥ 18）
-- `.cursor/mcp.json` — 本仓库内 Cursor 的 MCP 配置
+## Contents
 
-## 安装
+- `extension/`: the Edge / Chromium MV3 extension (no build step; load it unpacked)
+- `server/`: MCP stdio server + WebSocket bridge (Node ≥ 18)
+- `.cursor/mcp.json`: the Cursor MCP configuration for this repository
+- `docs/implementation.md`: how it is built ([中文](docs/implementation.zh-CN.md))
 
-1. 安装服务依赖
+## Setup
+
+1. Install the server dependencies
 
    ```powershell
    cd server
    npm install
    ```
 
-   > 公司网络如遇 `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`，用系统证书即可：`$env:NODE_USE_SYSTEM_CA=1; npm install`
+   > If you get `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` (for example behind a corporate TLS proxy), use the system certificate store: `$env:NODE_USE_SYSTEM_CA=1; npm install`
 
-2. 加载扩展：打开 `edge://extensions` → 开启「开发人员模式」→「加载解压缩的扩展」→ 选择 `extension/` 目录。
-   图标出现 **ON** 角标表示已连上桥接服务。
+2. Load the extension: open `edge://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `extension/` folder.
+   The icon shows an **ON** badge once it is connected to the bridge.
 
-3. 配置 Cursor：本仓库已带 `.cursor/mcp.json`。在其他项目中使用，把下面内容加入 `~/.cursor/mcp.json`（路径换成实际路径）：
+3. Configure Cursor: this repository already contains `.cursor/mcp.json`. To use the connector from other projects, add the following to `~/.cursor/mcp.json` (use your real path):
 
    ```json
    {
@@ -43,113 +47,109 @@ MV3 扩展无法直接运行 stdio MCP Server，所以由 Cursor 拉起本地 No
    }
    ```
 
-   Cursor 会在需要时自动启动该进程（不需要手动 `node`）。在 Cursor 设置 → MCP 中应能看到 `browser` 及 8 个工具。
+   Cursor starts the process when it is needed, so you do not run `node` yourself. In Cursor Settings → MCP you should see `browser` with 8 tools.
 
-## WSL2 支持
+## WSL2
 
-支持。Edge 始终运行在 Windows 上，扩展连接的是 Windows 的 `127.0.0.1:8765`。区别只在于 **MCP 服务运行在哪一侧**，取决于 Cursor 的连接方式：
+WSL2 is supported. Edge always runs on Windows, and the extension connects to `127.0.0.1:8765` on Windows. What differs is **which side runs the MCP server**, and that depends on how Cursor is connected:
 
-- **Cursor 在 Windows 本地运行（默认）**：无需 WSL，按上面的步骤操作即可。
-- **Cursor 通过 Remote - WSL 打开 WSL 中的项目**：MCP 服务由 WSL 中的 Node 启动，按下面的步骤操作。
+- **Cursor runs on Windows (default)**: no WSL needed. Follow the steps above.
+- **Cursor opens a project in WSL via Remote - WSL**: the MCP server runs in WSL with the WSL Node. Follow the steps below.
 
-### 在 WSL 中设置
+### Setup in WSL
 
-1. 在 WSL 中安装 Node 18 或更高版本，确认 `node -v` 可用。
-2. 在 WSL 中的仓库目录下安装依赖（不要复用 Windows 侧的 `node_modules`，依赖应在运行它的系统里安装）：
+1. Install Node 18 or newer in WSL and check that `node -v` works.
+2. Install the dependencies inside the repository in WSL. Do not reuse the `node_modules` from Windows; dependencies should be installed on the system that runs them:
 
    ```bash
    cd ~/browser-mcp-connector/server
    npm install
    ```
 
-   如果遇到 `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`，同样设置 `NODE_USE_SYSTEM_CA=1` 后再安装。
-3. 用 Remote - WSL 打开仓库时，仓库自带的 `.cursor/mcp.json` 会自动使用 WSL 中的 `node` 启动服务，无需修改。若使用全局配置 `~/.cursor/mcp.json`，`args` 中的路径要写 WSL 路径，例如 `/home/<用户名>/browser-mcp-connector/server/src/index.mjs`。
-4. Edge 扩展仍然在 Windows 中加载，**无需任何修改**，桥接地址保持 `ws://127.0.0.1:8765`。
+   If you get `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, set `NODE_USE_SYSTEM_CA=1` and install again.
+3. When you open the repository with Remote - WSL, the bundled `.cursor/mcp.json` starts the server with the WSL `node` automatically. If you use the global `~/.cursor/mcp.json` instead, the path in `args` must be a WSL path, for example `/home/<user>/browser-mcp-connector/server/src/index.mjs`.
+4. The Edge extension stays on Windows and needs **no changes**. Keep the bridge URL at `ws://127.0.0.1:8765`.
 
-### 网络说明
+### Networking
 
-WSL2 默认的 NAT 模式会把 WSL 中监听的 `127.0.0.1` 端口转发到 Windows 的 `localhost`，因此 Edge 可以直接连上 WSL 里的服务。这依赖 `%USERPROFILE%\.wslconfig` 中的 `localhostForwarding=true`（默认开启）。如果连接失败，依次检查：
+WSL2's default NAT mode forwards ports that WSL listens on at `127.0.0.1` to Windows `localhost`, so Edge can reach the server running in WSL. This relies on `localhostForwarding=true` in `%USERPROFILE%\.wslconfig` (on by default). If the connection fails, check the following in order:
 
-- Cursor 的 MCP 面板中 `browser` 服务是否为运行状态；
-- 在 Windows PowerShell 执行 `Test-NetConnection 127.0.0.1 -Port 8765`，应显示 `TcpTestSucceeded : True`；
-- `.wslconfig` 中是否设置了 `localhostForwarding=false`。如果是，删除该项或改为 `true`，然后在 PowerShell 执行 `wsl --shutdown` 并重新打开 Cursor。使用 `networkingMode=mirrored` 时 `127.0.0.1` 也是共享的，同样可用。
+- The `browser` server shows as running in Cursor's MCP panel.
+- In Windows PowerShell, `Test-NetConnection 127.0.0.1 -Port 8765` reports `TcpTestSucceeded : True`.
+- `.wslconfig` does not set `localhostForwarding=false`. If it does, remove that line or set it to `true`, then run `wsl --shutdown` in PowerShell and reopen Cursor. With `networkingMode=mirrored`, `127.0.0.1` is shared as well, and that works too.
 
-> 注意：服务端只绑定 `127.0.0.1`，扩展弹窗也只允许填写 `127.0.0.1` / `localhost`，所以不能改用 WSL 的 IP 地址来绕过转发问题。
+> The server binds only to `127.0.0.1`, and the extension popup only accepts `127.0.0.1` / `localhost`. Do not try to work around forwarding problems by switching to the WSL IP address.
 
-### 验证情况
+### Verification
 
-在本机（Windows 11、WSL 2.6、Ubuntu 24.04、Node 24）验证过：
+Tested on Windows 11, WSL 2.6, Ubuntu 24.04 and Node 24:
 
-- WSL 中的服务端冒烟测试（`npm test`）全部通过；
-- 由 WSL 中的 MCP 服务发起工具调用，Windows 侧进程模拟扩展连接 `127.0.0.1:8765` 并返回结果，往返正常。
+- The server smoke test (`npm test`) passes inside WSL.
+- A tool call issued by the MCP server in WSL round-trips through a Windows-side process that simulates the extension and connects to `127.0.0.1:8765`.
 
-尚未验证的是完整的 Edge + Remote-WSL Cursor 组合，首次使用时请按 [实现文档](docs/implementation.md) 第 7 节的手动步骤确认。
+The full combination of Edge + Remote-WSL Cursor has not been tested end to end. On first use, follow the manual steps in section 7 of [the implementation doc](docs/implementation.md).
 
-## 命令行用法（不走 MCP）
+## Command-line usage (without MCP)
 
-`server/src/cli.mjs` 复用同一个桥接，可以在终端直接读取当前 Edge 标签页。Cursor 的 Agent 能执行终端命令，因此它也可以用这种方式获取页面内容。
+`server/src/cli.mjs` uses the same bridge and reads the current Edge tab from the terminal. Cursor's agent can run terminal commands, so it can also fetch page content this way.
 
 ```powershell
 cd server
-node src/cli.mjs text                     # 当前页可见文本
+node src/cli.mjs text                     # visible text of the current tab
 node src/cli.mjs text --selector "main" --max 20000
-node src/cli.mjs dom --selector "#app"    # HTML 片段
+node src/cli.mjs dom --selector "#app"    # HTML fragment
 node src/cli.mjs query "button.primary" --html
-node src/cli.mjs selected                 # 选中的文字 / 拾取的元素
+node src/cli.mjs selected                 # selected text / picked element
 node src/cli.mjs console --level error
 node src/cli.mjs network --failed
 node src/cli.mjs screenshot --out shot.jpg
 node src/cli.mjs tabs
-node src/cli.mjs help                     # 完整参数
+node src/cli.mjs help                     # full options
 ```
 
-- 不需要 Cursor 的 MCP 服务运行：如果端口空闲，CLI 自己充当桥接并等待扩展连接（最多 15 秒，可用环境变量 `BMC_CLI_WAIT_MS` 调整）；如果 MCP 服务已在运行，CLI 会通过它转发。
-- 结果输出到 stdout，错误输出到 stderr 并以非 0 退出码结束。
-- `text`、`dom` 输出纯文本/HTML，其余输出 JSON。`--tab <id>` 可指定标签页。
+- The Cursor MCP server does not need to be running. If the port is free, the CLI becomes the bridge itself and waits for the extension to connect (up to 15 seconds; adjust with the `BMC_CLI_WAIT_MS` environment variable). If the MCP server is already running, the CLI relays through it.
+- Results go to stdout. Errors go to stderr and the process exits with a non-zero code.
+- `text` and `dom` print plain text / HTML. Other commands print JSON. Use `--tab <id>` to target a specific tab.
 
-## 工具
+## Tools
 
-| 工具 | 说明 |
+| Tool | Description |
 | --- | --- |
-| `list_tabs` | 列出所有标签页 |
-| `get_current_page_text` | 当前页可见文本（可选 `selector`、`maxChars`） |
-| `get_page_dom` | 当前页 HTML（去掉 script/style/注释；可选 `selector`） |
-| `query_selector` | 按 CSS 选择器查元素，返回文本/属性/位置/唯一选择器 |
-| `get_selected_element` | 用户选中的文字 + 通过「选取元素」选中的元素（HTML、样式、位置） |
-| `get_console_logs` | 页面加载以来的 console 输出与未捕获异常 |
-| `get_network_requests` | fetch/XHR 记录（状态、耗时）+ Resource Timing |
-| `take_screenshot` | 当前可视区域截图 |
+| `list_tabs` | List all tabs |
+| `get_current_page_text` | Visible text of the current page (optional `selector`, `maxChars`) |
+| `get_page_dom` | HTML of the current page (scripts, styles and comments removed; optional `selector`) |
+| `query_selector` | Find elements by CSS selector; returns text, attributes, position and a unique selector |
+| `get_selected_element` | Text the user selected, plus the element picked with "Pick element" (HTML, styles, position) |
+| `get_console_logs` | Console output and uncaught errors since the page loaded |
+| `get_network_requests` | fetch/XHR records (status, duration) plus Resource Timing entries |
+| `take_screenshot` | Screenshot of the visible area of a tab |
 
-所有工具都可传 `tabId` 指定标签页，默认是最近聚焦的 Edge 窗口的活动标签页。
+Every tool accepts a `tabId`. By default it uses the active tab of the most recently focused Edge window.
 
-### 选取元素
+### Picking an element
 
-- 点击扩展图标 →「Pick element」，在页面上点击目标元素（Esc 取消）
-- 或在页面上右键 →「Cursor MCP: pick this element」
+- Click the extension icon → **Pick element**, then click the target element on the page (Esc cancels).
+- Or right-click on the page → **Cursor MCP: pick this element**.
 
-然后在 Cursor 里让它调用 `get_selected_element`。
+Then ask Cursor to call `get_selected_element`.
 
-## 设计说明
+## Design notes
 
-- **多个 Cursor 窗口**：第一个 MCP 进程占用端口，后续进程自动作为 relay 经由它转发；主进程退出后会自动接管端口。
-- **安全**：只监听 `127.0.0.1`；拒绝带 `http(s)://` Origin 的 WebSocket（防止网页连本机桥接）；
-  扩展弹窗里的开关可随时关闭访问；扩展只允许配置本机地址。
-- **console / network** 由 `page-hook.js` 在页面 `document_start` 注入 MAIN world 记录，
-  所以扩展安装/重载前已打开的标签页需要刷新后才有记录。
-- **限制**：`edge://`、扩展商店页等浏览器内部页面无法读取；仅读取顶层 frame，不含 iframe 内容；
-  Shadow DOM 内部 HTML 不会被序列化。
-- 修改端口：设置环境变量 `BROWSER_MCP_PORT`，并在扩展弹窗里改成相同的地址。
+- **Multiple Cursor windows**: the first MCP process takes the port. Later processes automatically become relays that forward through it. If the primary exits, a relay takes over the port.
+- **Security**: only listens on `127.0.0.1`. Rejects WebSocket connections that carry an `http(s)://` Origin, which prevents web pages from connecting to the bridge. The popup toggle can disable access at any time. The extension only allows local bridge addresses.
+- **Console / network** are recorded by `page-hook.js`, which is injected into the page's MAIN world at `document_start`. Tabs that were already open before installing or reloading the extension need a refresh before they start recording.
+- **Limitations**: browser-internal pages such as `edge://` and the extension store cannot be read. Only the top frame is read, so iframe content is not included. HTML inside Shadow DOM is not serialized.
+- To change the port, set the `BROWSER_MCP_PORT` environment variable and enter the same address in the extension popup.
 
-## 上架 Edge 商店的注意事项
+## Notes for publishing to the Edge Add-ons store
 
-- 描述里需写明：依赖本机桥接服务（Node），仅本机使用。
-- 权限：`<all_urls>`（按需读取任意标签页）、`tabs`、`scripting`、`storage`、`alarms`、`contextMenus`，需在隐私说明中解释；
-  数据只发往 `127.0.0.1`，不上传到任何远程服务器。
-- `scripts/gen-icons.mjs` 生成的是占位图标，上架前请替换。
+- The listing must state that the extension depends on a local bridge server (Node) and only works on the same machine.
+- Permissions: `<all_urls>` (to read any tab on demand), `tabs`, `scripting`, `storage`, `alarms`, `contextMenus`. Explain them in the privacy statement. Data is only sent to `127.0.0.1` and is never uploaded to a remote server.
+- The icons generated by `scripts/gen-icons.mjs` are placeholders. Replace them before publishing.
 
-## 测试
+## Testing
 
 ```powershell
 cd server
-npm test   # 起两个 MCP 进程 + 模拟扩展，验证工具调用、relay、Origin 拦截、端口接管
+npm test   # starts two MCP processes plus a simulated extension; checks tool calls, relay, Origin rejection, port takeover, and the CLI
 ```
