@@ -6,3 +6,6 @@
 *.ppt
 *.pptx
 ~$*
+
+# Node
+node_modules/
