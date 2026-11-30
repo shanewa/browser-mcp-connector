@@ -85,6 +85,28 @@ WSL2 默认的 NAT 模式会把 WSL 中监听的 `127.0.0.1` 端口转发到 Win
 
 尚未验证的是完整的 Edge + Remote-WSL Cursor 组合，首次使用时请按 [实现文档](docs/implementation.md) 第 7 节的手动步骤确认。
 
+## 命令行用法（不走 MCP）
+
+`server/src/cli.mjs` 复用同一个桥接，可以在终端直接读取当前 Edge 标签页。Cursor 的 Agent 能执行终端命令，因此它也可以用这种方式获取页面内容。
+
+```powershell
+cd server
+node src/cli.mjs text                     # 当前页可见文本
+node src/cli.mjs text --selector "main" --max 20000
+node src/cli.mjs dom --selector "#app"    # HTML 片段
+node src/cli.mjs query "button.primary" --html
+node src/cli.mjs selected                 # 选中的文字 / 拾取的元素
+node src/cli.mjs console --level error
+node src/cli.mjs network --failed
+node src/cli.mjs screenshot --out shot.jpg
+node src/cli.mjs tabs
+node src/cli.mjs help                     # 完整参数
+```
+
+- 不需要 Cursor 的 MCP 服务运行：如果端口空闲，CLI 自己充当桥接并等待扩展连接（最多 15 秒，可用环境变量 `BMC_CLI_WAIT_MS` 调整）；如果 MCP 服务已在运行，CLI 会通过它转发。
+- 结果输出到 stdout，错误输出到 stderr 并以非 0 退出码结束。
+- `text`、`dom` 输出纯文本/HTML，其余输出 JSON。`--tab <id>` 可指定标签页。
+
 ## 工具
 
 | 工具 | 说明 |
