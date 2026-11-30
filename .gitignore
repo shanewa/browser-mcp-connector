@@ -1,0 +1,8 @@
+# Office documents are never tracked
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+~$*

@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+import { execSync } from "node:child_process";
+
+function stagedFiles() {
+  const raw = execSync("git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR -z", {
+    encoding: "utf8",
+  });
+  return raw.split("\0").filter(Boolean);
+}
+
+function isBinary(path) {
+  try {
+    const out = execSync(`git check-attr binary -- "${path}"`, { encoding: "utf8" });
+    return /:\s*binary\b/.test(out);
+  } catch {
+    return false;
+  }
+}
+
+const OFFICE_EXT = /\.(docx?|xlsx?|pptx?)$/i;
+
+const forbidden = [];
+const crlf = [];
+for (const file of stagedFiles()) {
+  if (OFFICE_EXT.test(file)) {
+    forbidden.push(file);
+    continue;
+  }
+  if (isBinary(file)) continue;
+  let content;
+  try {
+    content = execSync(`git show ":${file}"`, { encoding: "buffer" });
+  } catch {
+    continue;
+  }
+  if (content.includes(0x0d)) {
+    crlf.push(file);
+  }
+}
+
+if (forbidden.length) {
+  console.error("pre-commit: Office files must not be committed.");
+  for (const file of forbidden) {
+    console.error(`  ${file}`);
+  }
+}
+
+if (crlf.length) {
+  console.error("pre-commit: CRLF is not allowed (repository uses LF only).");
+  for (const file of crlf) {
+    console.error(`  ${file}`);
+  }
+  console.error("Fix with: node scripts/normalize-worktree-lf.mjs && git add --renormalize .");
+}
+
+if (forbidden.length || crlf.length) {
+  process.exit(1);
+}

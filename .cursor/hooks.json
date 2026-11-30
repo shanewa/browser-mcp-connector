@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "afterFileEdit": [
+      {
+        "command": "wscript.exe //nologo \".cursor/hooks/run-wsl-hidden.vbs\" \"scripts/auto-commit.mjs\" --inline",
+        "timeout": 15
+      }
+    ],
+    "stop": [
+      {
+        "command": "wscript.exe //nologo \".cursor/hooks/run-wsl-hidden.vbs\" \"scripts/auto-commit.mjs\" --force",
+        "timeout": 60
+      }
+    ]
+  }
+}
