@@ -35,13 +35,36 @@ function hasChanges() {
   return run("status --porcelain").trim().length > 0;
 }
 
-function buildMessage(paths) {
-  const unique = [...new Set(paths)].slice(0, 12);
-  const bullets = unique.map((p) => `- 更新 \`${p}\``);
-  if (paths.length > unique.length) {
-    bullets.push(`- 另有 ${paths.length - unique.length} 个路径`);
+const VERB = { A: "add", M: "update", D: "remove", R: "rename", C: "copy", T: "update" };
+const MAX_SUBJECT = 72;
+
+// Best-effort Conventional Commits type from the staged changes.
+// Heuristic only: docs-only -> docs, tests-only -> test, new files -> feat,
+// deletions-only -> chore, other modifications -> chore.
+function commitType(entries) {
+  const paths = entries.map((e) => e.path);
+  if (paths.every((p) => /\.mdx?$/i.test(p))) return "docs";
+  if (paths.every((p) => /(^|\/)test\//.test(p) || /\.test\./.test(p))) return "test";
+  if (entries.every((e) => e.status === "D")) return "chore";
+  if (entries.some((e) => e.status === "A")) return "feat";
+  return "chore";
+}
+
+function buildSubject(entries) {
+  const parts = entries.slice(0, 3).map((e) => `${VERB[e.status] || "update"} ${e.path}`);
+  const more = entries.length - parts.length;
+  let summary = parts.join(", ") + (more > 0 ? ` (+${more} more)` : "");
+  const room = MAX_SUBJECT - commitType(entries).length - 2;
+  if (summary.length > room) summary = summary.slice(0, room - 1) + "…";
+  return `${commitType(entries)}: ${summary}`;
+}
+
+function buildMessage(entries) {
+  const bullets = entries.slice(0, 12).map((e) => `- ${VERB[e.status] || "update"} \`${e.path}\``);
+  if (entries.length > 12) {
+    bullets.push(`- ${entries.length - 12} more paths`);
   }
-  return `自动保存工作区改动\n\n${bullets.join("\n")}\n`;
+  return `${buildSubject(entries)}\n\n${bullets.join("\n")}\n`;
 }
 
 function commitNow() {
@@ -49,11 +72,19 @@ function commitNow() {
 
   run("add -A");
 
-  const staged = run("diff --cached --name-only").trim();
+  // Lines look like "M\tpath" or "R100\told\tnew" (use the new path for renames).
+  const staged = run("diff --cached --name-status").trim();
   if (!staged) return false;
+  const entries = staged
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [code, ...paths] = line.split("\t");
+      return { status: code[0], path: paths[paths.length - 1] };
+    });
 
   const msgFile = join(root, ".git", "AUTO_COMMIT_MSG.txt");
-  writeFileSync(msgFile, buildMessage(staged.split("\n").filter(Boolean)), "utf8");
+  writeFileSync(msgFile, buildMessage(entries), "utf8");
   try {
     run(`commit -F "${msgFile}"`);
   } finally {
