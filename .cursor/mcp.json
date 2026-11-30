@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "node",
+      "args": ["${workspaceFolder}/server/src/index.mjs"],
+      "env": {
+        "BROWSER_MCP_PORT": "8765"
+      }
+    }
+  }
+}
