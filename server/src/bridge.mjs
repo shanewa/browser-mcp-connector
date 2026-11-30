@@ -31,6 +31,7 @@ export class Bridge {
 
   stop() {
     this.closed = true;
+    for (const socket of this.extensions) socket.terminate();
     this.server?.close();
     this.wss?.close();
     this.relay?.close();

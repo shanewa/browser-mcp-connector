@@ -6,7 +6,8 @@
   "bin": { "browser-mcp-connector": "src/index.mjs" },
   "scripts": {
     "start": "node src/index.mjs",
-    "test": "node test/smoke.mjs"
+    "test": "node test/smoke.mjs && node test/cli.mjs",
+    "cli": "node src/cli.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
