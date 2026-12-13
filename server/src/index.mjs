@@ -130,6 +130,70 @@ server.registerTool(
   }))
 );
 
+server.registerTool(
+  'get_page_snapshot',
+  {
+    description:
+      'Get a structured snapshot of visible interactive elements (buttons, links, inputs, tabs, etc.) on the current Edge tab, each labeled with a short ref (e1, e2, ...) that can be passed to click_element or type_text.',
+    inputSchema: {
+      tabId,
+      selector: z.string().optional().describe('Optional CSS selector to scope the snapshot to a subtree.'),
+      maxElements: z.number().int().positive().max(500).optional().describe('Max interactive elements to list (default 200).')
+    }
+  },
+  tool('page_snapshot', (r) =>
+    asText(
+      `# ${r.title}\n${r.url}\n\n${r.snapshot || '(no visible interactive elements)'}` +
+        (r.truncated ? `\n\n[truncated: showing ${r.count} of ${r.totalCandidates} elements]` : '')
+    )
+  )
+);
+
+server.registerTool(
+  'click_element',
+  {
+    description:
+      'Click a button, link, or other element on the current Edge tab. Prefer passing `ref` from get_page_snapshot (e.g. "e3"), or pass a CSS `selector`.',
+    inputSchema: {
+      tabId,
+      ref: z.string().optional().describe('Element ref from get_page_snapshot (e.g. "e1").'),
+      selector: z.string().optional().describe('CSS selector (used if ref is not provided).'),
+      doubleClick: z.boolean().optional().describe('Whether to also dispatch a dblclick event.')
+    }
+  },
+  tool('click_element')
+);
+
+server.registerTool(
+  'type_text',
+  {
+    description:
+      'Type or fill text into an input, textarea, select, or contenteditable element on the current Edge tab. Pass `ref` from get_page_snapshot or a CSS `selector`.',
+    inputSchema: {
+      tabId,
+      ref: z.string().optional().describe('Element ref from get_page_snapshot (e.g. "e3").'),
+      selector: z.string().optional().describe('CSS selector (used if ref is not provided).'),
+      text: z.string().describe('Text to enter (or option value for <select>).'),
+      clear: z.boolean().optional().describe('Clear existing value before typing (default true).'),
+      submit: z.boolean().optional().describe('Press Enter / submit the form after typing (default false).')
+    }
+  },
+  tool('type_text')
+);
+
+server.registerTool(
+  'navigate_page',
+  {
+    description: 'Navigate the current Edge tab to an http(s) URL, or go back, forward, or reload.',
+    inputSchema: {
+      tabId,
+      url: z.string().optional().describe('Destination http:// or https:// URL.'),
+      action: z.enum(['back', 'forward', 'reload']).optional().describe('History/reload action instead of navigating to a URL.')
+    }
+  },
+  tool('navigate')
+);
+
 await server.connect(new StdioServerTransport());
 
 const shutdown = () => {

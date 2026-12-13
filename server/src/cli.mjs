@@ -20,11 +20,21 @@ Commands:
   console                   Console output and uncaught errors
   network                   fetch/XHR requests and resource timings
   screenshot                Save a screenshot, prints the file path
+  snapshot                  List interactive elements with short refs (e1, e2, ...)
+  click [ref]               Click an element by ref (from snapshot) or --selector
+  type [ref] <text>         Fill text into an input/textarea/select
+  navigate [url]            Navigate to an http(s) URL or --back/--forward/--reload
 
 Options:
   --tab <id>        Target tab id (default: active tab of the focused window)
-  --selector <css>  text/dom: limit to this element
-  --max <n>         text/dom: max characters
+  --selector <css>  text/dom/snapshot/click/type: target or scope CSS selector
+  --ref <id>        click/type: element ref from snapshot (e.g. e1)
+  --dblclick        click: also dispatch dblclick
+  --text <str>      type: text to enter
+  --append          type: append instead of clearing existing text
+  --submit          type: press Enter / submit form after typing
+  --back/--forward/--reload  navigate: history or reload action
+  --max <n>         text/dom/snapshot: max characters or elements
   --limit <n>       query/console/network: max entries
   --html            query: include outerHTML
   --level <level>   console: log | info | warn | error | debug
@@ -45,7 +55,8 @@ for (let i = 0; i < rest.length; i++) {
   }
   const key = arg.slice(2);
   const next = rest[i + 1];
-  if (key === 'failed' || key === 'html' || next === undefined || next.startsWith('--')) {
+  const BOOL_FLAGS = new Set(['failed', 'html', 'dblclick', 'append', 'submit', 'back', 'forward', 'reload']);
+  if (BOOL_FLAGS.has(key) || next === undefined || next.startsWith('--')) {
     flags[key] = true;
   } else {
     flags[key] = next;
@@ -104,6 +115,42 @@ const COMMANDS = {
       fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
       return `${file}\n${r.title} — ${r.url}`;
     }
+  },
+  snapshot: {
+    method: 'page_snapshot',
+    params: () => ({ tabId, selector: flags.selector, maxElements: num(flags.max) }),
+    format: (r) =>
+      `# ${r.title}\n${r.url}\n\n${r.snapshot || '(no visible interactive elements)'}` +
+      (r.truncated ? `\n\n[truncated: showing ${r.count} of ${r.totalCandidates} elements, use --max]` : '')
+  },
+  click: {
+    method: 'click_element',
+    params: () => ({
+      tabId,
+      ref: typeof flags.ref === 'string' ? flags.ref : positional[0],
+      selector: flags.selector,
+      doubleClick: !!flags.dblclick
+    }),
+    format: json
+  },
+  type: {
+    method: 'type_text',
+    params: () => {
+      const hasExplicitTarget = typeof flags.ref === 'string' || typeof flags.selector === 'string';
+      const ref = typeof flags.ref === 'string' ? flags.ref : hasExplicitTarget ? undefined : positional[0];
+      const text = typeof flags.text === 'string' ? flags.text : hasExplicitTarget ? positional[0] : positional[1];
+      return { tabId, ref, selector: flags.selector, text: text ?? '', clear: !flags.append, submit: !!flags.submit };
+    },
+    format: json
+  },
+  navigate: {
+    method: 'navigate',
+    params: () => ({
+      tabId,
+      url: positional[0],
+      action: flags.back ? 'back' : flags.forward ? 'forward' : flags.reload ? 'reload' : undefined
+    }),
+    format: json
   }
 };
 

@@ -188,6 +188,41 @@ const methods = {
     return { tabId: tab.id, ...(await callContent(tab.id, 'selected_element', {})) };
   },
 
+  async page_snapshot({ tabId, selector, maxElements } = {}) {
+    const tab = await resolveScriptableTab(tabId);
+    return { tabId: tab.id, ...(await callContent(tab.id, 'page_snapshot', { selector, maxElements })) };
+  },
+
+  async click_element({ tabId, ref, selector, doubleClick } = {}) {
+    const tab = await resolveScriptableTab(tabId);
+    return { tabId: tab.id, ...(await callContent(tab.id, 'click_element', { ref, selector, doubleClick })) };
+  },
+
+  async type_text({ tabId, ref, selector, text, clear, submit } = {}) {
+    const tab = await resolveScriptableTab(tabId);
+    return { tabId: tab.id, ...(await callContent(tab.id, 'type_text', { ref, selector, text, clear, submit })) };
+  },
+
+  async navigate({ tabId, url, action } = {}) {
+    const tab = await resolveTab(tabId);
+    if (action === 'back') {
+      await chrome.tabs.goBack(tab.id);
+    } else if (action === 'forward') {
+      await chrome.tabs.goForward(tab.id);
+    } else if (action === 'reload') {
+      await chrome.tabs.reload(tab.id);
+    } else if (url) {
+      if (!/^https?:\/\//i.test(url)) {
+        throw new Error('Only http:// and https:// URLs are allowed.');
+      }
+      await chrome.tabs.update(tab.id, { url });
+    } else {
+      throw new Error('Provide either url or action (back | forward | reload).');
+    }
+    const updated = await chrome.tabs.get(tab.id);
+    return { ok: true, ...pageInfo(updated) };
+  },
+
   async console_logs({ tabId, level, limit = 100, clear = false } = {}) {
     const tab = await resolveScriptableTab(tabId);
     const [{ result }] = await chrome.scripting.executeScript({

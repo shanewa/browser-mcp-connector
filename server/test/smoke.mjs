@@ -27,6 +27,10 @@ await sleep(500);
 const tools = (await primary.listTools()).tools.map((t) => t.name);
 console.log('tools:', tools.join(', '));
 assert.ok(tools.includes('get_current_page_text'));
+assert.ok(tools.includes('get_page_snapshot'));
+assert.ok(tools.includes('click_element'));
+assert.ok(tools.includes('type_text'));
+assert.ok(tools.includes('navigate_page'));
 
 // no extension yet -> graceful error
 let res = await primary.callTool({ name: 'list_tabs', arguments: {} });
@@ -49,6 +53,8 @@ ext.on('message', (raw) => {
   const msg = JSON.parse(raw.toString());
   if (msg.method === 'page_text') ext.send(JSON.stringify({ id: msg.id, result: { title: 'T', text: 'hello ' + (msg.params.selector || '') } }));
   else if (msg.method === 'screenshot') ext.send(JSON.stringify({ id: msg.id, result: { title: 'T', url: 'u', mimeType: 'image/png', data: 'AAAA' } }));
+  else if (msg.method === 'page_snapshot') ext.send(JSON.stringify({ id: msg.id, result: { title: 'T', url: 'u', count: 1, totalCandidates: 1, truncated: false, snapshot: '- button "Submit" [ref=e1]' } }));
+  else if (msg.method === 'click_element') ext.send(JSON.stringify({ id: msg.id, result: { ok: true, clicked: { tag: 'button', label: 'Submit', ref: msg.params.ref } } }));
   else ext.send(JSON.stringify({ id: msg.id, error: 'nope' }));
 });
 
@@ -63,6 +69,12 @@ console.log('relay call ok');
 res = await relay.callTool({ name: 'take_screenshot', arguments: {} });
 assert.equal(res.content[1].type, 'image');
 console.log('image ok');
+
+res = await relay.callTool({ name: 'get_page_snapshot', arguments: {} });
+assert.match(res.content[0].text, /\[ref=e1\]/);
+res = await relay.callTool({ name: 'click_element', arguments: { ref: 'e1' } });
+assert.match(res.content[0].text, /Submit/);
+console.log('snapshot + click ok');
 
 res = await relay.callTool({ name: 'list_tabs', arguments: {} });
 assert.equal(res.isError, true);
