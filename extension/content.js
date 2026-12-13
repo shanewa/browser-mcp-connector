@@ -7,6 +7,7 @@
   let lastContextTarget = null;
   let picked = null; // last element chosen by the user (picker or context menu)
   let pickCleanup = null;
+  const refMap = new Map(); // ref ("e1", "e2", ...) -> Element from last page_snapshot
 
   document.addEventListener(
     'contextmenu',
